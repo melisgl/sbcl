@@ -423,6 +423,15 @@
       (setf (info :declaration :documentation x) new-value)
       (clear-info :declaration :documentation x)))
 
+;;; alien types
+
+(defmethod documentation (x (doc-type (eql 'sb-alien:alien-type)))
+  (random-documentation x 'sb-alien:alien-type))
+
+(defmethod (setf documentation) (new-value x (doc-type (eql 'alien-type)))
+  (setf (random-documentation x 'alien-type) new-value))
+
+
 ;;; Now that we have created the machinery for setting documentation, we can
 ;;; set the documentation for the machinery for setting documentation.
 (setf (documentation 'documentation 'function)
