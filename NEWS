@@ -1,5 +1,6 @@
 ;;;; -*- coding: utf-8; fill-column: 78 -*-
 
+
 changes in sbcl-2.6.12:
   * platform support: breakpoint (and breakpoint-based tracing and stepping)
     support has now been added to riscv, loongarch, and arm, and has been
