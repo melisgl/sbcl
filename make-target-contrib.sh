@@ -56,3 +56,7 @@ else
         $GNUMAKE -C contrib $x.fasl
     done
 fi
+
+cd contrib/sb-manual/
+$SBCL --eval '(require :sb-manual)' --eval '(sb-manual::generate-texinfo)' \
+    --quit
