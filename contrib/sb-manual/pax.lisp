@@ -5,8 +5,9 @@
 ;;;; implementation.
 ;;;;
 ;;;; If PAX is not loaded, the dummy DEFSECTION below still gives us
-;;;; the ability to use M-. on section names in docstrings as they are
-;;;; just variables, which makes navigating the documentation faster.
+;;;; the ability to use M-. on section names in docstrings, as they
+;;;; are just variables, which makes navigating the documentation
+;;;; faster.
 ;;;;
 ;;;; When PAX is loaded, we have PAX::@BROWSING-LIVE-DOCUMENTATION for
 ;;;; low-latency, interactive documentation work and
@@ -78,6 +79,14 @@
            (eq (caar value) :%pax-lazy-doc)
            (or (null kind)
                (eq (third (first value)) kind))))))
+
+(defun doc-name-p (symbol kind)
+  (if *using-pax*
+      (and (boundp symbol)
+           (typep (symbol-value symbol) (dummy (ecase kind
+                                                 (:section 'section)
+                                                 (:concept 'concept)))))
+      (lazy-doc-name-p symbol kind)))
 
 (defun use-pax ()
   "Ensure that exported variables are `PAX:SECTION`s.
@@ -170,7 +179,7 @@
     new-tree))
 
 
-;;; The main job DEFSECTION is to associate a title and a list of
+;;; The main job of DEFSECTION is to associate a title and a list of
 ;;; "entries" with a name. An entry is either a docstring or a
 ;;; reference to a definition of the form (<NAME> <DEFINITION-TYPE>).
 ;;;
@@ -362,11 +371,3 @@
   (if (doc-name-p name :concept)
       (symbol-value name)
       (error "Undefined ~S ~S." 'concept name)))
-
-(defun doc-name-p (symbol kind)
-  (if *using-pax*
-      (and (boundp symbol)
-           (typep (symbol-value symbol) (dummy (ecase kind
-                                                 (:section 'section)
-                                                 (:concept 'concept)))))
-      (lazy-doc-name-p symbol kind)))
