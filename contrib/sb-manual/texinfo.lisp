@@ -19,43 +19,44 @@
 (defun xref-defined-p (xref)
   (let ((name (xref-name xref))
         (locative-type (xref-locative-type xref)))
-    (case locative-type
-      ((function generic-function)
-       (ignore-errors (fdefinition name)))
-      ((method)
-       (lookup-method-xref xref))
-      ((variable)
-       (member (sb-int:info :variable :kind name)
-               '(:global :special :constant)))
-      ((constant)
-       (member (sb-int:info :variable :kind name)
-               '(:constant)))
-      ((declaration)
-       (find name (sb-cltl2:declaration-information 'declaration)))
-      ((class structure condition)
-       (find-class name nil))
-      ((type)
-       (sb-ext:defined-type-name-p name))
-      ((setf)
-       (or (sb-int:info :setf :expander name)
-           (ignore-errors (fdefinition `(setf ,name)))))
-      (t
-       (cond ((eq locative-type (dummy 'macro))
-              (ignore-errors (macro-function name)))
-             ((or (eq locative-type (dummy 'setf-function))
-                  (eq locative-type (dummy 'setf-generic-function)))
-              (ignore-errors (fdefinition name)))
-             ((or (eq locative-type (dummy 'accessor))
-                  (eq locative-type (dummy 'reader)))
-              (lookup-accessor-xref xref))
-             ((eq locative-type (dummy 'foreign-type))
-              (sb-int:info :source-location
-                           (foreign-type-kind-to-info-tag
-                            (first (xref-locative-args xref)))
-                           name))
-             (t
-              (assert nil () "Unexpected locative type in ~S."
-                      xref)))))))
+    (or (find-docover name (xref-locative xref))
+        (case locative-type
+          ((function generic-function)
+           (ignore-errors (fdefinition name)))
+          ((method)
+           (lookup-method-xref xref))
+          ((variable)
+           (member (sb-int:info :variable :kind name)
+                   '(:global :special :constant)))
+          ((constant)
+           (member (sb-int:info :variable :kind name)
+                   '(:constant)))
+          ((declaration)
+           (find name (sb-cltl2:declaration-information 'declaration)))
+          ((class structure condition)
+           (find-class name nil))
+          ((type)
+           (sb-ext:defined-type-name-p name))
+          ((setf)
+           (or (sb-int:info :setf :expander name)
+               (ignore-errors (fdefinition `(setf ,name)))))
+          (t
+           (cond ((eq locative-type (dummy 'macro))
+                  (ignore-errors (macro-function name)))
+                 ((or (eq locative-type (dummy 'setf-function))
+                      (eq locative-type (dummy 'setf-generic-function)))
+                  (ignore-errors (fdefinition name)))
+                 ((or (eq locative-type (dummy 'accessor))
+                      (eq locative-type (dummy 'reader)))
+                  (lookup-accessor-xref xref))
+                 ((eq locative-type (dummy 'foreign-type))
+                  (sb-int:info :source-location
+                               (foreign-type-kind-to-info-tag
+                                (first (xref-locative-args xref)))
+                               name))
+                 (t
+                  (assert nil () "Unexpected locative type in ~S."
+                          xref))))))))
 
 (defun foreign-type-kind-to-info-tag (kind)
   (ecase kind
@@ -70,29 +71,33 @@
 (defun %arglist (xref)
   (let ((name (xref-name xref))
         (locative-type (xref-locative-type xref)))
-    (case locative-type
-      ((package constant variable type structure class condition
-                declaration)
-       nil)
-      ((method)
-       (method-arglist (sb-mop:method-lambda-list (lookup-method-xref xref))
-                       (first (last (xref-locative-args xref)))))
-      ((accessor reader)
-       (method-arglist (sb-mop:method-lambda-list (lookup-accessor-xref xref))
-                       (xref-locative-args xref)))
-      (t
-       (cond ((eq locative-type (dummy 'foreign-type))
-              (let ((translator (sb-int:info :alien-type :translator name)))
-                (when translator
-                  (values (sb-introspect:function-lambda-list translator)
-                          :deftype))))
-             (t
-              (when (symbolp name)
-                (multiple-value-bind (ll unknown)
-                    (sb-introspect:function-lambda-list name)
-                  (if unknown
-                      nil
-                      (values ll :ordinary))))))))))
+    (if (docover-property xref :arglist-kind)
+        (values (docover-property xref :arglist)
+                (docover-property xref :arglist-kind))
+        (case locative-type
+          ((package constant variable type structure class condition
+                    declaration)
+           nil)
+          ((method)
+           (method-arglist (sb-mop:method-lambda-list (lookup-method-xref xref))
+                           (first (last (xref-locative-args xref)))))
+          ((accessor reader)
+           (method-arglist (sb-mop:method-lambda-list
+                            (lookup-accessor-xref xref))
+                           (xref-locative-args xref)))
+          (t
+           (cond ((eq locative-type (dummy 'foreign-type))
+                  (let ((translator (sb-int:info :alien-type :translator name)))
+                    (when translator
+                      (values (sb-introspect:function-lambda-list translator)
+                              :deftype))))
+                 (t
+                  (when (symbolp name)
+                    (multiple-value-bind (ll unknown)
+                        (sb-introspect:function-lambda-list name)
+                      (if unknown
+                          nil
+                          (values ll :ordinary)))))))))))
 
 ;;; Add the specializers to method arglists. Cargo-culted from
 ;;; DREF::ARGLIST* (METHOD (DREF-EXT:METHOD-DREF)).
@@ -186,43 +191,44 @@
   (let ((*normalize-sbcl-docstrings* nil)
         (name (xref-name xref))
         (locative-type (xref-locative-type xref)))
-    (values (case locative-type
-              ((function variable declaration)
-               (documentation name locative-type))
-              ((generic-function)
-               (documentation name 'function))
-              ((method)
-               (documentation (lookup-method-xref xref) t))
-              ((type class structure condition)
-               (documentation name 'type))
-              ((setf)
-               (documentation name 'setf))
-              (t
-               (cond ((eq locative-type (dummy 'constant))
-                      (documentation name 'variable))
-                     ((eq locative-type (dummy 'macro))
-                      (documentation name 'function))
-                     ((eq locative-type (dummy 'setf-function))
-                      (documentation (fdefinition name) t))
-                     ((eq locative-type (dummy 'setf-generic-function))
-                      (documentation (fdefinition name) t))
-                     ((or (eq locative-type (dummy 'accessor))
-                          (eq locative-type (dummy 'reader)))
-                      (let ((class (first (xref-locative-args xref)))
-                            (reader-name (xref-name xref)))
-                        (documentation (find-slot-definition-for-reader
-                                        class reader-name)
-                                       t)))
-                     ((eq locative-type (dummy 'foreign-type))
-                      (documentation (foreign-type-documentation-name
-                                      name (first (xref-locative-args xref)))
-                                     'alien-type))
-                     (t
-                      (assert nil () "Unexpected locative type in ~S."
-                              xref)))))
-            ;; To be compatible with PAX::@PACKAGE-AND-READTABLE, we
-            ;; always return a non-NIL package.
-            (docstring-package xref))))
+    (values
+     (or (docover-property xref :docstring)
+         (case locative-type
+           ((function variable declaration)
+            (documentation name locative-type))
+           ((generic-function)
+            (documentation name 'function))
+           ((method)
+            (documentation (lookup-method-xref xref) t))
+           ((type class structure condition)
+            (documentation name 'type))
+           ((setf)
+            (documentation name 'setf))
+           (t
+            (cond ((eq locative-type (dummy 'constant))
+                   (documentation name 'variable))
+                  ((eq locative-type (dummy 'macro))
+                   (documentation name 'function))
+                  ((eq locative-type (dummy 'setf-function))
+                   (documentation (fdefinition name) t))
+                  ((eq locative-type (dummy 'setf-generic-function))
+                   (documentation (fdefinition name) t))
+                  ((or (eq locative-type (dummy 'accessor))
+                       (eq locative-type (dummy 'reader)))
+                   (let ((class (first (xref-locative-args xref)))
+                         (reader-name (xref-name xref)))
+                     (documentation (find-slot-definition-for-reader
+                                     class reader-name)
+                                    t)))
+                  ((eq locative-type (dummy 'foreign-type))
+                   (documentation (foreign-type-documentation-name
+                                   name (first (xref-locative-args xref)))
+                                  'alien-type))
+                  (t
+                   (assert nil () "Unexpected locative type in ~S." xref))))))
+     ;; To be compatible with PAX::@PACKAGE-AND-READTABLE, we
+     ;; always return a non-NIL package.
+     (docstring-package xref))))
 
 (defun find-slot-definition-for-reader (class reader-name)
   (dolist (slot-def (sb-mop:class-direct-slots (find-class class)))

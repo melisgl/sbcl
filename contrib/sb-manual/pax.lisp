@@ -371,3 +371,37 @@
   (if (doc-name-p name :concept)
       (symbol-value name)
       (error "Undefined ~S ~S." 'concept name)))
+
+
+;;;; DEFINE-DOCOVER associates stuff for documentation generation
+;;;; (e.g. arglist, docstring) with the definition given by (NAME
+;;;; LOCATIVE) even if that definition does not exist in the image
+;;;; (e.g. because it's for another platform).
+;;;;
+;;;; See PAX:DEFINE-DOCOVER for more.
+
+;;; NAME -> (LOCATIVE SOURCE-LOCATION . PLIST)*
+(defvar *docovers* (make-hash-table :test #'equal))
+
+(defmacro-dummy (define-docover :pax) ((name locative) &body plist
+                                       &key arglist arglist-kind
+                                       docstring source-location)
+  (declare (ignore arglist arglist-kind docstring docstring-package
+                   source-location))
+  `(ensure-docover ',name ',locative (sb-c:source-location) (list ,@plist)))
+
+(defun-dummy (find-docover :pax) (name locative)
+  (find locative (gethash name *docovers*) :key #'first :test #'equal))
+
+(defun-dummy (ensure-docover :pax) (name locative source-location-fn plist)
+  (let ((entry (find-docover name locative)))
+    (if entry
+        (setf (cdr entry) (cons source-location-fn plist))
+        (push (list* locative source-location-fn plist)
+              (gethash name *docovers*))))
+  name)
+
+(defun docover-property (xref indicator)
+  (getf (cddr (find-docover (xref-name xref) (xref-locative xref))) indicator))
+
+;;; FIXME: USE-PAX
